@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-ssr
+.DS_Store
+.git
+.gitignore
+.vscode
+.idea
+*.log
+npm-debug.log*
+coverage
+.vite
+README.md
+docker-compose.yml
