@@ -73,6 +73,7 @@ export default function LoginPage() {
           <Input
             label="Username"
             name="username"
+            required
             autoComplete="username"
             placeholder="Type your username (mapped to email)"
             value={form.username}
@@ -83,6 +84,7 @@ export default function LoginPage() {
             label="Password"
             name="password"
             type="password"
+            required
             autoComplete="current-password"
             placeholder="••••••••"
             value={form.password}

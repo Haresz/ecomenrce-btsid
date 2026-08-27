@@ -16,6 +16,7 @@ export default function ProductForm({ onSuccess, onError }) {
       <Input
         label="Title"
         name="title"
+        required
         placeholder="e.g. Nike Air Max"
         value={form.title}
         onChange={(e) => setField('title', e.target.value)}
@@ -32,8 +33,14 @@ export default function ProductForm({ onSuccess, onError }) {
         placeholder="0.00"
         value={form.price}
         onChange={(e) => setField('price', e.target.value)}
+        onKeyDown={(e) => {
+          // Block characters that are valid in a number input but not valid
+          // for a price: minus, plus and exponent.
+          if (['-', '+', 'e', 'E'].includes(e.key)) e.preventDefault()
+        }}
+        required
         error={errors.price}
-        hint="Required, must be a number"
+        hint="Required, must be a number greater than 0"
       />
 
       <div className="space-y-1">
@@ -54,7 +61,7 @@ export default function ProductForm({ onSuccess, onError }) {
 
       <div className="space-y-1">
         <label htmlFor="categoryId" className="block text-sm font-medium text-gray-700">
-          Category
+          Category <span className="text-red-500">*</span>
         </label>
         <select
           id="categoryId"

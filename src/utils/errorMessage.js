@@ -6,6 +6,22 @@ export function toErrorMessage(err, fallback = 'Something went wrong. Please try
   const detail =
     err?.response?.data?.message || err?.response?.data?.error || err?.message
 
+  // Handle a known shared-demo-DB constraint: the API auto-generates a slug
+  // from the product title, so reusing an existing title triggers a unique
+  // constraint violation on the slug column. Surface a human-readable message
+  // instead of the raw SQLite error so the user knows to pick another title.
+  const raw =
+    [
+      err?.response?.data?.message,
+      err?.response?.data?.error,
+      err?.message,
+    ]
+      .filter(Boolean)
+      .join(' ')
+  if (/SQLITE_CONSTRAINT_UNIQUE|UNIQUE constraint failed/i.test(raw)) {
+    return 'This product title is already in use. Please try a different title.'
+  }
+
   switch (status) {
     case 401:
       return 'Unauthorized: your session is invalid or expired. Please log in again.'

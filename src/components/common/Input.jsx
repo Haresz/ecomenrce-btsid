@@ -6,6 +6,7 @@ export default function Input({
   error,
   hint,
   type = 'text',
+  required = false,
   className = '',
   id,
   ...props
@@ -16,6 +17,7 @@ export default function Input({
       {label && (
         <label htmlFor={inputId} className="block text-sm font-medium text-gray-700">
           {label}
+          {required && <span className="text-red-500"> *</span>}
         </label>
       )}
       <input

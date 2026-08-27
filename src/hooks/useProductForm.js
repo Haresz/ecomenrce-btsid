@@ -57,10 +57,10 @@ export default function useProductForm({ onSuccess, onError } = {}) {
     if (!form.title.trim()) nextErrors.title = 'Title is required'
     else if (form.title.trim().length > 150) nextErrors.title = 'Title must be 150 characters or less'
 
-    // price: required, must be a number
+    // price: required, must be a number greater than 0
     const priceNum = Number(form.price)
     if (form.price === '' || form.price === null) nextErrors.price = 'Price is required'
-    else if (Number.isNaN(priceNum) || priceNum < 0) nextErrors.price = 'Price must be a valid number'
+    else if (Number.isNaN(priceNum) || priceNum <= 0) nextErrors.price = 'Price must be a number greater than 0'
 
     // description: optional
 
