@@ -1,9 +1,10 @@
 // useProductForm.js
-// Custom hook managing the "Add Product" form: field state, validation,
-// and submit. Kept separate from useProducts so each concern lives in its
-// own hook.
+// Custom hook managing the "Add Product" form: field state, validation, image
+// file handling (upload), and submit. Kept separate from useProducts so each
+// concern lives in its own hook.
 import { useCallback, useEffect, useState } from 'react'
 import { createProduct, getCategories } from '../api/productService'
+import { uploadFile } from '../api/fileService'
 
 const DEFAULT_IMAGE = 'https://placehold.co/600x400'
 
@@ -20,13 +21,14 @@ const initialForm = {
   price: '',
   description: '',
   categoryId: '',
-  images: '',
 }
 
 export default function useProductForm({ onSuccess, onError } = {}) {
   const [form, setForm] = useState(initialForm)
   const [errors, setErrors] = useState({})
+  const [imageFiles, setImageFiles] = useState([]) // File[]
   const [submitting, setSubmitting] = useState(false)
+  const [isUploading, setIsUploading] = useState(false)
   const [categories, setCategories] = useState(FALLBACK_CATEGORIES)
 
   // Load categories for the dropdown when the form mounts.
@@ -48,6 +50,7 @@ export default function useProductForm({ onSuccess, onError } = {}) {
   const reset = useCallback(() => {
     setForm(initialForm)
     setErrors({})
+    setImageFiles([])
   }, [])
 
   const validate = useCallback(() => {
@@ -83,12 +86,36 @@ export default function useProductForm({ onSuccess, onError } = {}) {
 
       setSubmitting(true)
       try {
+        // 1. If files are selected, upload each first and collect the URLs.
+        let images = [DEFAULT_IMAGE]
+        if (imageFiles.length) {
+          setIsUploading(true)
+          try {
+            const urls = []
+            for (const file of imageFiles) {
+              const location = await uploadFile(file)
+              urls.push(location)
+            }
+            images = urls.length ? urls : [DEFAULT_IMAGE]
+          } catch (uploadErr) {
+            // Upload failed: show a specific message and DO NOT proceed to
+            // POST /products.
+            if (onError) onError({ uploadFailed: true, cause: uploadErr }, 'Gagal mengupload gambar')
+            setIsUploading(false)
+            setSubmitting(false)
+            return null
+          } finally {
+            setIsUploading(false)
+          }
+        }
+
+        // 2. Now create the product with the uploaded image URLs.
         const payload = {
           title: form.title.trim(),
           price: Number(form.price),
           description: form.description.trim() || undefined,
           categoryId: Number(form.categoryId),
-          images: form.images.trim() ? form.images.split(',').map((i) => i.trim()).filter(Boolean) : [DEFAULT_IMAGE],
+          images,
         }
         const { data } = await createProduct(payload)
         if (onSuccess) onSuccess(data)
@@ -98,16 +125,20 @@ export default function useProductForm({ onSuccess, onError } = {}) {
         return null
       } finally {
         setSubmitting(false)
+        setIsUploading(false)
       }
     },
-    [form, validate, onSuccess, onError]
+    [form, imageFiles, validate, onSuccess, onError]
   )
 
   return {
     form,
     errors,
     submitting,
+    isUploading,
     categories,
+    imageFiles,
+    setImageFiles,
     setField,
     handleSubmit,
     reset,

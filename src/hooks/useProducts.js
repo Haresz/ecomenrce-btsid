@@ -1,13 +1,33 @@
 // useProducts.js
-// Custom hook managing product list state:
-//   - fetch with offset/limit pagination
-//   - client-side title search (debounced)
+// Custom hook managing product list state with SERVER-SIDE filtering:
+//   - filters: { title, categoryId, priceMin, priceMax }
+//   - re-fetches GET /products whenever a filter or the page (offset) changes
+//   - pagination via offset/limit that preserves active filters
 //   - addProduct prepends to state WITHOUT a full re-fetch
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getProducts } from '../api/productService'
 import useDebounce from './useDebounce'
 
 const PAGE_SIZE = 10
+
+const DEFAULT_FILTERS = {
+  title: '',
+  categoryId: '',
+  priceMin: '',
+  priceMax: '',
+}
+
+// Build the query param object for getProducts, skipping empty/undefined keys.
+function buildParams(filters, offset) {
+  return {
+    title: filters.title.trim() || undefined,
+    categoryId: filters.categoryId || undefined,
+    price_min: filters.priceMin || undefined,
+    price_max: filters.priceMax || undefined,
+    offset,
+    limit: PAGE_SIZE,
+  }
+}
 
 export default function useProducts() {
   const [allProducts, setAllProducts] = useState([])
@@ -16,74 +36,90 @@ export default function useProducts() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
 
-  // Search state
-  const [searchTerm, setSearchTerm] = useState('')
-  const debouncedSearch = useDebounce(searchTerm, 400)
+  // Filter state. Title is debounced (server hit only after typing pauses);
+  // category/price apply immediately on change.
+  const [filters, setFilters] = useState(DEFAULT_FILTERS)
+  const debouncedTitle = useDebounce(filters.title, 400)
+  const [debouncedFilters, setDebouncedFilters] = useState(DEFAULT_FILTERS)
 
-  const fetchPage = useCallback(async (pageNumber) => {
-    setLoading(true)
-    setError(null)
-    try {
-      const offset = (pageNumber - 1) * PAGE_SIZE
-      const { data } = await getProducts({ offset, limit: PAGE_SIZE })
-      setAllProducts(data)
-      // The API does not return a total count, so we estimate the number of
-      // pages from whether a full page came back.
-      setTotal(data.length === PAGE_SIZE ? offset + PAGE_SIZE + 1 : offset + data.length)
-      setPage(pageNumber)
-    } catch (e) {
-      setError(e)
-    } finally {
-      setLoading(false)
-    }
+  // Keep a debounced copy of the full filter set (title included) used by the
+  // fetching effect, so changing the title triggers a server re-fetch while
+  // category/price changes propagate immediately.
+  useEffect(() => {
+    setDebouncedFilters((prev) => ({
+      ...prev,
+      title: debouncedTitle,
+      categoryId: filters.categoryId,
+      priceMin: filters.priceMin,
+      priceMax: filters.priceMax,
+    }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedTitle, filters.categoryId, filters.priceMin, filters.priceMax])
+
+  const setTitle = useCallback((value) => {
+    setFilters((prev) => ({ ...prev, title: value }))
   }, [])
 
-  // Reload current page whenever the debounced search changes so the grid
-  // starts at page 1 for a fresh search.
-  useEffect(() => {
-    setPage(1)
-    const offset = 0
-    setLoading(true)
-    setError(null)
-    getProducts({ offset, limit: PAGE_SIZE })
-      .then(({ data }) => {
+  const setCategory = useCallback((value) => {
+    setFilters((prev) => ({ ...prev, categoryId: value }))
+  }, [])
+
+  const setPriceMin = useCallback((value) => {
+    setFilters((prev) => ({ ...prev, priceMin: value }))
+  }, [])
+
+  const setPriceMax = useCallback((value) => {
+    setFilters((prev) => ({ ...prev, priceMax: value }))
+  }, [])
+
+  const clearFilters = useCallback(() => {
+    setFilters(DEFAULT_FILTERS)
+  }, [])
+
+  // Fetch a specific page (1-based) honoring the current debounced filters.
+  const fetchPage = useCallback(
+    async (pageNumber) => {
+      const offset = (pageNumber - 1) * PAGE_SIZE
+      setLoading(true)
+      setError(null)
+      try {
+        const { data } = await getProducts(buildParams(debouncedFilters, offset))
         setAllProducts(data)
-        setTotal(data.length === PAGE_SIZE ? PAGE_SIZE + offset + 1 : offset + data.length)
-      })
-      .catch((e) => setError(e))
-      .finally(() => setLoading(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch])
-
-  // products currently shown (already filtered client-side by search)
-  const visibleProducts = useMemo(() => {
-    const term = debouncedSearch.trim().toLowerCase()
-    if (!term) return allProducts
-    return allProducts.filter((p) => (p.title || '').toLowerCase().includes(term))
-  }, [allProducts, debouncedSearch])
-
-  const totalPages = useMemo(() => {
-    const term = debouncedSearch.trim().toLowerCase()
-    if (term) return 1 // searching client-side against current page
-    if (total === 0) return 1
-    return Math.ceil(total / PAGE_SIZE)
-  }, [total, debouncedSearch])
-
-  const goToPage = useCallback(
-    (nextPage) => {
-      if (nextPage < 1 || nextPage > totalPages) return
-      fetchPage(nextPage)
+        setTotal(data.length === PAGE_SIZE ? offset + PAGE_SIZE + 1 : offset + data.length)
+        setPage(pageNumber)
+      } catch (e) {
+        setError(e)
+      } finally {
+        setLoading(false)
+      }
     },
-    [fetchPage, totalPages]
+    [debouncedFilters]
   )
 
-  const nextPage = useCallback(() => {
-    goToPage(page + 1)
-  }, [goToPage, page])
+  // Re-fetch from page 1 whenever the (debounced) filters change.
+  useEffect(() => {
+    fetchPage(1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    debouncedFilters.title,
+    debouncedFilters.categoryId,
+    debouncedFilters.priceMin,
+    debouncedFilters.priceMax,
+  ])
 
-  const prevPage = useCallback(() => {
-    goToPage(page - 1)
-  }, [goToPage, page])
+  const totalPages = useMemo(() => {
+    if (total === 0) return 1
+    return Math.ceil(total / PAGE_SIZE)
+  }, [total])
+
+  const goToPage = useCallback(
+    (pageNumber) => {
+      const clamped = Math.min(Math.max(pageNumber, 1), totalPages)
+      if (clamped === page) return
+      fetchPage(clamped)
+    },
+    [fetchPage, totalPages, page]
+  )
 
   // Add a newly created product to the top of the current list WITHOUT
   // re-fetching the whole list.
@@ -97,17 +133,45 @@ export default function useProducts() {
     setTotal((t) => Math.max(0, t - 1))
   }, [])
 
+  // Count of active filters (for UI badges/"clear all").
+  const activeFilterCount = useMemo(() => {
+    let count = 0
+    if (filters.title.trim()) count += 1
+    if (filters.categoryId) count += 1
+    if (filters.priceMin) count += 1
+    if (filters.priceMax) count += 1
+    return count
+  }, [filters])
+
+  // List of active filters as { key, label } for rendering chips.
+  const activeFilters = useMemo(() => {
+    const chips = []
+    if (filters.title.trim()) chips.push({ key: 'title', label: `Title: "${filters.title.trim()}"` })
+    if (filters.categoryId) chips.push({ key: 'categoryId', label: `Category: ${filters.categoryId}` })
+    if (filters.priceMin !== '' || filters.priceMax !== '') {
+      chips.push({
+        key: 'price',
+        label: `Price: ${filters.priceMin || '0'} - ${filters.priceMax || '∞'}`,
+      })
+    }
+    return chips
+  }, [filters])
+
   return {
-    products: visibleProducts,
+    products: allProducts,
     loading,
     error,
     page,
     totalPages,
-    searchTerm,
-    setSearchTerm,
+    filters,
+    activeFilters,
+    activeFilterCount,
+    setTitle,
+    setCategory,
+    setPriceMin,
+    setPriceMax,
+    clearFilters,
     goToPage,
-    nextPage,
-    prevPage,
     addProduct,
     removeProduct,
   }

@@ -21,8 +21,9 @@ Features: JWT Authentication, Product list (search + pagination), and Add Produc
 src/
   api/
     axiosClient.js        # axios instance + interceptors (attach token, 401 refresh + retry, forced logout)
-    productService.js     # all /products + /categories calls
+    productService.js     # all /products + /categories calls (server-side filter params)
     authService.js        # login, getProfile, refreshToken
+    fileService.js        # multipart image upload -> POST /files/upload
   components/
     common/
       Button.jsx
@@ -31,10 +32,12 @@ src/
       Notification.jsx    # reusable toast (sukses/error/info)
       Spinner.jsx
       Pagination.jsx
+    layout/
+      Navbar.jsx          # shared nav, auth-aware Login/Logout
     products/
       ProductCard.jsx
       ProductList.jsx
-      ProductSearchBar.jsx
+      ProductFilters.jsx  # search + category + price range + active-filter chips
       ProductForm.jsx
   context/
     AuthContext.jsx            # useReducer auth state (user, tokens, isAuthenticated)
@@ -72,13 +75,23 @@ src/
 ### 2. Product List
 - Fetches `GET /products?offset=X&limit=Y` and displays a responsive card grid.
 - Each `ProductCard` shows `images[0]`, `title`, formatted `price`, and `category.name`, with a hover state.
-- **Search** filters by title client-side with a ~400ms debounce (`useDebounce`).
-- **Pagination** (prev / next + page numbers) driven by `offset` & `limit`.
+- **Server-side filtering** (in `ProductFilters`):
+  - Title search (partial match) with a ~400ms debounce (`useDebounce`).
+  - Category dropdown (from `GET /categories`, sent as `categoryId`).
+  - Price range inputs (`price_min` / `price_max`) with `min <= max` validation.
+  - Active-filter chips with per-filter "×" and a "Clear all filters" button.
+- **Pagination** (prev / next + page numbers) driven by `offset` & `limit`, and it preserves the active
+  filters when changing pages.
 - Loading (`Spinner`) and empty states included.
 
 ### 3. Add Product
 - Only accessible when logged in (via `ProtectedRoute`).
 - Fields: `title`, `price`, `description`, `categoryId`, `images` with client-side validation.
+- **Real image upload**: images are picked via a file input (`accept="image/*"`, multiple) with live
+  thumbnails (`URL.createObjectURL`). On submit, each file is uploaded to `POST /files/upload`
+  (multipart/form-data) and the returned `location` URLs are sent as the product's `images` array.
+  A distinct `isUploading` loading state covers the upload; failed uploads show a specific error and
+  abort the product POST. If no image is chosen, the default placeholder is used.
 - Sends `POST /products` with body `{ title, price, description, categoryId, images: string[] }`.
 - On success: success toast + the new product is **added into the local list state directly from the
   API response** (no full-list re-fetch). On failure: a clear, differentiating error toast.
@@ -127,8 +140,13 @@ To stop: `docker compose down`.
 
 - **Auth endpoint mapping**: the form field shown as "username" is mapped to `email` in the API request
   (see above). No local/mock fallback is used — login hits the real `/auth/login`.
-- **Search**: the API does not provide a server-side search-by-name endpoint, so filtering is done
-  client-side over the currently fetched page.
+- **Server-side search/filter**: the API provides query params for `title`, `price`, `price_min`,
+  `price_max`, `categoryId`, `limit`, `offset`, so all filtering is done on the server; only the title
+  input is debounced. `getProducts(params)` skips empty/undefined keys so bad query params are never sent.
+- **Image upload**: `POST /files/upload` returns a `location` URL used directly as a product image.
+  The API docs don't state a file-size limit, so a client-side guard warns on files larger than 5MB
+  (a clear toast, not a crash). Uploads are attempted one file at a time; if any upload fails the whole
+  create is aborted with a specific "Gagal mengupload gambar" message.
 - **Total count**: `/products` does not return a total count, so the number of pages is estimated from
   whether the last page returned a full set of items.
 - **Token validity**: the API docs note `access_token` is valid longer than `refresh_token`; the refresh

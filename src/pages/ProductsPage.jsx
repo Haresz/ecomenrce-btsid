@@ -3,7 +3,7 @@
 import useProducts from '../hooks/useProducts'
 import { useNotify } from '../context/NotificationContext'
 import ProductList from '../components/products/ProductList'
-import ProductSearchBar from '../components/products/ProductSearchBar'
+import ProductFilters from '../components/products/ProductFilters'
 import Pagination from '../components/common/Pagination'
 import Navbar from '../components/layout/Navbar'
 import { useLocation } from 'react-router-dom'
@@ -17,8 +17,14 @@ export default function ProductsPage() {
     error,
     page,
     totalPages,
-    searchTerm,
-    setSearchTerm,
+    filters,
+    activeFilters,
+    activeFilterCount,
+    setTitle,
+    setCategory,
+    setPriceMin,
+    setPriceMax,
+    clearFilters,
     goToPage,
     addProduct,
   } = useProducts()
@@ -47,21 +53,35 @@ export default function ProductsPage() {
       <Navbar />
 
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Products</h1>
-            <p className="text-sm text-gray-500">
-              Page {page} · {totalPages} page(s)
-            </p>
-          </div>
-          <ProductSearchBar value={searchTerm} onChange={setSearchTerm} />
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-gray-900">Products</h1>
+          <p className="text-sm text-gray-500">
+            Page {page} · {totalPages} page(s)
+          </p>
         </div>
 
-        <ProductList
-          products={products}
-          loading={loading}
-          emptyMessage={searchTerm ? 'No products match your search.' : 'No products available.'}
+        <ProductFilters
+          filters={filters}
+          activeFilters={activeFilters}
+          activeFilterCount={activeFilterCount}
+          setTitle={setTitle}
+          setCategory={setCategory}
+          setPriceMin={setPriceMin}
+          setPriceMax={setPriceMax}
+          clearFilters={clearFilters}
         />
+
+        <div className="mt-6">
+          <ProductList
+            products={products}
+            loading={loading}
+            emptyMessage={
+              activeFilterCount > 0
+                ? 'No products match your filters.'
+                : 'No products available.'
+            }
+          />
+        </div>
 
         <div className="mt-8">
           <Pagination page={page} totalPages={totalPages} onPageChange={goToPage} />

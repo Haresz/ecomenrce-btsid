@@ -2,9 +2,18 @@
 // Every call to the /products endpoints of the Platzi Fake Store API.
 import axiosClient from './axiosClient'
 
-// GET /products  (supports offset & limit for pagination)
-export function getProducts({ offset = 0, limit = 10 } = {}) {
-  return axiosClient.get('/products', { params: { offset, limit } })
+// GET /products
+// Server-side filtering + pagination via query params. Any of the following
+// can be combined: title, price, price_min, price_max, categoryId, limit,
+// offset. Keys that are undefined/null/empty are skipped so we never send
+// e.g. price_min=undefined to the URL.
+export function getProducts(params = {}) {
+  const clean = Object.fromEntries(
+    Object.entries(params).filter(([, value]) => {
+      return value !== undefined && value !== null && value !== ''
+    })
+  )
+  return axiosClient.get('/products', { params: clean })
 }
 
 // GET /products/:id

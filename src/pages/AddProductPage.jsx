@@ -19,7 +19,11 @@ export default function AddProductPage() {
     navigate('/products', { replace: true, state: { newProduct: createdProduct } })
   }
 
-  const handleError = (err) => {
+  const handleError = (err, explicitMessage) => {
+    if (explicitMessage) {
+      notify.error(explicitMessage)
+      return
+    }
     notify.error(toErrorMessage(err, 'Failed to create product.'))
   }
 
